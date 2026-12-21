@@ -123,6 +123,7 @@ def test_cor_pela_categoria():
     import categorias as ct
     assert ct.familia("LONAS") == ct.familia("Lonas ") == "Lonas" and ct.familia("ÓLEOS") == "Lubrificantes"
     assert ct.familia("ADUBOS QUÍMICOS") == "Defensivos e adubos"
+    assert ct.familia("MANUAIS") == "Pulverização e irrigação"
     assert ct.familia(None) == ct.familia("OUTROS") == ct.familia("CATEGORIA NOVA") == "Outros"
     cores = [ct.cor(f) for f in ct._FAMILIAS]
     assert len(set(cores)) == len(cores) and all(lj.cor_valida(c) == c for c in cores)
