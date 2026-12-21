@@ -34,7 +34,9 @@ de saldo são portadas de `lib/galpao_config.dart`, `lib/galpao_saldo.dart` e
   - Cada linha é produto + estante + **coluna** + nível: o mesmo produto em duas posições são duas linhas.
   - Dois produtos gravados no mesmo slot dividem a altura da caixa, para nenhum ficar escondido.
   - A cor da caixa vem da categoria do `estoque_mestre`, agrupada em 10 famílias (`categorias.py`), com a legenda no topo
-    da lista. O banco não é alterado. Categoria OUTROS ou desconhecida usa o `cor_hex` gravado (hoje, cinza).
+    da lista. O banco não é alterado. Produto em OUTROS usa a categoria de
+    `categorias_outros.csv` (código;categoria, sem nome porque o repositório é público), lista que só existe aqui; se o cadastro for corrigido, vale o
+    cadastro. Sem categoria nenhuma, usa o `cor_hex` gravado (hoje, cinza).
   - Ilha e mostruário são desenhos esquemáticos: o banco guarda o número da posição, não o lugar dela no tampo.
 - **Fora do mapa:** estantes 5, 10, 11 e 12 e paletes ativos (tabela `paletes`) com produto não têm lugar na planta. Ficam
   na lista **Fora do mapa**, entram na busca e abrem a mesma tela (`E5`, `P102` no campo Nº).
@@ -117,6 +119,7 @@ Testes da lógica (opcional): `pip install pytest && pytest tests`.
 | `cena.html` | Cena Three.js do galpão |
 | `cena_loja.html` | Cena Three.js da loja |
 | `categorias.py` | Cor das caixas da loja pela categoria do produto |
+| `categorias_outros.csv` | Categoria dos produtos que estão em OUTROS no cadastro (só para a cor) |
 | `loja_geometria.js` | Medidas de cada gôndola, estante, expositor e palete por dentro (porte das cenas do Gondolas) |
 | `loja_detalhe.js`, `loja_detalhe.css` | Tela de detalhe de uma estrutura da loja e lista "Fora do mapa" |
 | `tests/gabarito/` | Etiquetas e medidas geradas pelo código Dart do Gondolas; `gerar.py` refaz quando ele mudar |

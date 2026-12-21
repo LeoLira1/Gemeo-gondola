@@ -134,6 +134,15 @@ def test_cor_pela_categoria():
     assert prod == {"A": (ct.cor("Lonas"), "Lonas"), "B": ("#112233", "Outros"), "C": ("#888888", "Outros")}
 
 
+def test_lista_do_gemeo_so_vale_para_outros():
+    import categorias as ct
+    assert len(ct.LISTA) > 400 and all(ct.familia(c) != "Outros" for c in ct.LISTA.values())   # nenhuma categoria digitada errado
+    est = [_est("274864", 2, 0, 3, cor="#888888")]                                              # botina N39
+    fam = lambda cat: next(p["fam"] for i in lj.montar([], est, [], None, {"274864": cat})["itens"] for p in i["prod"])
+    assert fam("OUTROS") == "EPI, calçados e chapéus"
+    assert fam("LONAS") == "Lonas"                                                              # corrigido no cadastro: ele ganha
+
+
 def test_consultas_da_loja_sao_so_leitura():
     for sql in (dd.SQL_GONDOLAS, dd.SQL_ESTANTES, dd.SQL_QTD_LOJA, dd.SQL_PALETES, dd.SQL_CATEGORIAS):
         assert sql.startswith("SELECT ") and ";" not in sql

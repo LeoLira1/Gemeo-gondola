@@ -405,7 +405,7 @@ def montar(
     `categorias` = {código: categoria do estoque_mestre}, que dá a cor da caixa (ver categorias.py).
     """
     def _cor_e_familia(cod: str, r: dict[str, Any]) -> dict[str, str]:
-        fam = ct.familia((categorias or {}).get(cod))
+        fam = ct.familia(ct.categoria_do_produto(cod, (categorias or {}).get(cod)))
         return {"cor": ct.cor(fam) or cor_valida(r.get("cor_hex")), "fam": fam}
 
     # Somas por endereço (o prefixo por TIPO evita misturar números iguais de tipos diferentes)

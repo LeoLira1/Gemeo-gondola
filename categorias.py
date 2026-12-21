@@ -6,7 +6,9 @@ fora: na tela são "achado na busca" e "selecionado".
 """
 from __future__ import annotations
 
+import csv
 import unicodedata
+from pathlib import Path
 from typing import Any
 
 OUTROS = "Outros"
@@ -40,6 +42,25 @@ def _chave(categoria: Any) -> str:
 
 
 _FAMILIA_DE = {_chave(c): nome for nome, (_, lista) in _FAMILIAS.items() for c in lista.split(";")}
+
+
+def _ler_lista() -> dict[str, str]:
+    """{código: categoria} de categorias_outros.csv. Sem o arquivo, os produtos em OUTROS só ficam cinza."""
+    try:
+        with Path(__file__).with_name("categorias_outros.csv").open(encoding="utf-8", newline="") as f:
+            return {r["codigo"].strip(): r["categoria"] for r in csv.DictReader(f, delimiter=";")}
+    except OSError:
+        return {}
+
+
+LISTA = _ler_lista()
+
+
+def categoria_do_produto(codigo: Any, categoria: Any) -> Any:
+    """A do cadastro; só quando ela é OUTROS (ou vazia) vale a lista guardada aqui no Gêmeo."""
+    if _chave(categoria) in ("", "OUTROS"):
+        return LISTA.get(str(codigo or "").strip(), categoria)
+    return categoria
 
 
 def familia(categoria: Any) -> str:
