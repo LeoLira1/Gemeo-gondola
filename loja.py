@@ -14,6 +14,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import categorias as ct
+
 # ── Planta (loja_scene.dart) ────────────────────────────────────────────────
 LOJA_W = 10.0
 LOJA_H = 14.0
@@ -393,13 +395,19 @@ def montar(
     estantes: list[dict[str, Any]],
     quantidades: list[dict[str, Any]],
     paletes: list[dict[str, Any]] | None = None,
+    categorias: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Cruza gondola_layout, estante_layout, estoque_localizado e paletes e devolve o JSON da cena.
 
     Cada produto é uma linha por POSIÇÃO (produto + estrutura + coluna + nível): o mesmo produto em duas colunas são
     duas linhas, cada uma com a sua quantidade. Várias caixas dele na mesma posição (slots) continuam uma linha só.
     `paletes` None = tabela não lida: os paletes com produto aparecem mesmo assim, sem saber se estão ativos.
+    `categorias` = {código: categoria do estoque_mestre}, que dá a cor da caixa (ver categorias.py).
     """
+    def _cor_e_familia(cod: str, r: dict[str, Any]) -> dict[str, str]:
+        fam = ct.familia((categorias or {}).get(cod))
+        return {"cor": ct.cor(fam) or cor_valida(r.get("cor_hex")), "fam": fam}
+
     # Somas por endereço (o prefixo por TIPO evita misturar números iguais de tipos diferentes)
     somas: dict[tuple, float] = {}
     for r in quantidades:
@@ -429,7 +437,7 @@ def montar(
             p = vistos[(cod, num, a, face)] = {
                 "c": cod, "n": r.get("produto_nome") or "", "loc": f"Face {face} · {ANDARES[a]}", "pos": f"F{face}",
                 "q": somas.get(("g", cod, num, face, a)), "e": num, "face": face, "andar": a, "xz": [],
-                "cor": cor_valida(r.get("cor_hex")), "o": a * 10 + face, "k": (a, face)}
+                **_cor_e_familia(cod, r), "o": a * 10 + face, "k": (a, face)}
             por_item.setdefault(("gondola", num), []).append(p)
         if [x, z] not in p["xz"]:                                 # uma caixa por pos_x/pos_z gravado
             p["xz"].append([x, z])
@@ -447,7 +455,7 @@ def montar(
             p = vistos[(cod, num, col, niv)] = {
                 "c": cod, "n": r.get("produto_nome") or "", "loc": _local_estante(num, col, niv),
                 "pos": rotulo_posicao(num, col, niv), "q": somas.get(("e", cod, num, col, niv)),
-                "e": num, "col": col, "niv": niv, "slots": [], "cor": cor_valida(r.get("cor_hex")),
+                "e": num, "col": col, "niv": niv, "slots": [], **_cor_e_familia(cod, r),
                 "o": num * 1000 + ordem_pos[num][(col, niv)], "k": (num, niv)}
             por_item.setdefault(("estante", numero_no_mapa("estante", num)), []).append(p)
         slot = int(r.get("slot") or 0)

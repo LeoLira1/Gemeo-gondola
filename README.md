@@ -33,6 +33,8 @@ de saldo são portadas de `lib/galpao_config.dart`, `lib/galpao_saldo.dart` e
   `E14` no campo Nº abre direto a seção 14.
   - Cada linha é produto + estante + **coluna** + nível: o mesmo produto em duas posições são duas linhas.
   - Dois produtos gravados no mesmo slot dividem a altura da caixa, para nenhum ficar escondido.
+  - A cor da caixa vem da categoria do `estoque_mestre`, agrupada em 10 famílias (`categorias.py`), com a legenda no topo
+    da lista. O banco não é alterado. Categoria OUTROS ou desconhecida usa o `cor_hex` gravado (hoje, cinza).
   - Ilha e mostruário são desenhos esquemáticos: o banco guarda o número da posição, não o lugar dela no tampo.
 - **Fora do mapa:** estantes 5, 10, 11 e 12 e paletes ativos (tabela `paletes`) com produto não têm lugar na planta. Ficam
   na lista **Fora do mapa**, entram na busca e abrem a mesma tela (`E5`, `P102` no campo Nº).
@@ -107,14 +109,15 @@ Testes da lógica (opcional): `pip install pytest && pytest tests`.
 | `dados.py` | Cliente Turso (HTTP, só leitura), montagem do JSON, dados de exemplo |
 | `galpao.py` | Planta e regras de saldo/códigos vinculados do galpão (porte do Gondolas) |
 | `loja.py` | Planta da loja e produtos por estrutura (porte do Gondolas) |
-| `ui.css`, `ui.js` | Visual e controles compartilhados pelas cenas (legenda recolhível, botão de rótulos) |
+| `ui.css`, `ui.js` | Visual e controles compartilhados pelas cenas (toque no celular, legenda recolhível, botão de rótulos) |
 | `.streamlit/config.toml` | Tema (cores) e barra de ferramentas do Streamlit |
 | `estocados.py` | Produtos estocados: busca, nome do palete, endereços, resumo de ocupação e a regra `EST:` |
 | `barracao.py` | Medidas e endereços do barracão (porte do Gondolas) |
 | `cena_barracao.html` | Cena Three.js do barracão |
 | `cena.html` | Cena Three.js do galpão |
 | `cena_loja.html` | Cena Three.js da loja |
+| `categorias.py` | Cor das caixas da loja pela categoria do produto |
 | `loja_geometria.js` | Medidas de cada gôndola, estante, expositor e palete por dentro (porte das cenas do Gondolas) |
 | `loja_detalhe.js`, `loja_detalhe.css` | Tela de detalhe de uma estrutura da loja e lista "Fora do mapa" |
 | `tests/gabarito/` | Etiquetas e medidas geradas pelo código Dart do Gondolas; `gerar.py` refaz quando ele mudar |
-| `tests/toque.cjs` | Teste com toque em 384 × 720 (precisa de node + playwright; sem eles o pytest pula) |
+| `tests/toque.cjs`, `tests/toque_mapas.cjs` | Testes com toque em 384 × 720 (precisa de node + playwright; sem eles o pytest pula) |

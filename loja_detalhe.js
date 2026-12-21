@@ -234,9 +234,12 @@ const Detalhe = (function () {
   }
   function desenharLista() {
     const gond = v.t === "gondola", vis = prod.filter(noFiltro);
-    const linhas = vis.map((p) => `<button class="ln${casa(p) ? " m" : ""}" data-i="${prod.indexOf(p)}"><span class="et">${gond ? p.face : esc(p.pos)}</span><span class="nm"><b>${esc(p.n || p.c)}</b><small>Cód. ${esc(p.c)} · ${esc(p.loc)}</small></span><span class="qt${p.q == null ? " sem" : ""}">${qtd(p)}</span></button>`).join("");
+    const linhas = vis.map((p) => `<button class="ln${casa(p) ? " m" : ""}" data-i="${prod.indexOf(p)}"><span class="et">${gond ? p.face : esc(p.pos)}</span><span class="nm"><b>${esc(p.n || p.c)}</b><small><i style="background:${p.cor}"></i>Cód. ${esc(p.c)} · ${esc(p.loc)}</small></span><span class="qt${p.q == null ? " sem" : ""}">${qtd(p)}</span></button>`).join("");
+    // legenda: só as famílias de produto que estão nesta estrutura, da mais comum para a menos; "Outros" por último
+    const fams = new Map(); for (const p of vis) { const f = fams.get(p.fam) || { cor: p.cor, n: 0 }; f.n++; fams.set(p.fam, f); }
+    const leg = [...fams].sort(([a, x], [b, y]) => (a === "Outros") - (b === "Outros") || y.n - x.n).map(([f, x]) => `<span><i style="background:${x.cor}"></i>${esc(f)}</span>`).join("");
     const cheias = new Set(prod.map(chave)), vazias = gond ? [] : v.pos.filter(([c, n]) => !cheias.has(c + "," + n)).map((x) => x[2]);
-    lista.innerHTML = `<div class="grade">${linhas}</div>` + (vis.length ? "" : `<div class="vz">${prod.length ? "Nenhum produto nesta face/andar." : "Nenhum produto endereçado."}</div>`)
+    lista.innerHTML = (leg ? `<div class="leg">${leg}</div>` : "") + `<div class="grade">${linhas}</div>` + (vis.length ? "" : `<div class="vz">${prod.length ? "Nenhum produto nesta face/andar." : "Nenhum produto endereçado."}</div>`)
       + (vazias.length ? `<div class="vz">Vazias (${vazias.length}): ${vazias.join(", ")}</div>` : "");
     const un = vis.reduce((s, p) => s + (p.q || 0), 0);
     $("dTit").innerHTML = `<b>${esc(v.nome)}</b><small>${vis.length} endereço${vis.length === 1 ? "" : "s"} · ${fmt.format(un)} un</small>`;

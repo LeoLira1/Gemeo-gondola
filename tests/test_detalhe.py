@@ -119,8 +119,22 @@ def test_busca_global_inclui_fora_do_mapa():
     assert {"E5", "P101"} <= {i["w"] for i in ix if i["a"] == "loja"}
 
 
+def test_cor_pela_categoria():
+    import categorias as ct
+    assert ct.familia("LONAS") == ct.familia("Lonas ") == "Lonas" and ct.familia("ÓLEOS") == "Lubrificantes"
+    assert ct.familia("ADUBOS QUÍMICOS") == "Defensivos e adubos"
+    assert ct.familia(None) == ct.familia("OUTROS") == ct.familia("CATEGORIA NOVA") == "Outros"
+    cores = [ct.cor(f) for f in ct._FAMILIAS]
+    assert len(set(cores)) == len(cores) and all(lj.cor_valida(c) == c for c in cores)
+    assert not {"#2e9e4f", "#e87722", lj.COR_DESCONHECIDA} & set(cores)      # busca, seleção e "Outros"
+    out = lj.montar([], [_est("A", 1, 0, 3), _est("B", 1, 1, 3), _est("C", 1, 2, 3, cor="#888888")], [], None, {"A": "LONAS", "C": "OUTROS"})
+    prod = {p["c"]: (p["cor"], p["fam"]) for i in out["itens"] for p in i["prod"]}
+    # sem categoria ou "OUTROS": vale o cor_hex do banco
+    assert prod == {"A": (ct.cor("Lonas"), "Lonas"), "B": ("#112233", "Outros"), "C": ("#888888", "Outros")}
+
+
 def test_consultas_da_loja_sao_so_leitura():
-    for sql in (dd.SQL_GONDOLAS, dd.SQL_ESTANTES, dd.SQL_QTD_LOJA, dd.SQL_PALETES):
+    for sql in (dd.SQL_GONDOLAS, dd.SQL_ESTANTES, dd.SQL_QTD_LOJA, dd.SQL_PALETES, dd.SQL_CATEGORIAS):
         assert sql.startswith("SELECT ") and ";" not in sql
 
 

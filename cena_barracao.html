@@ -292,15 +292,15 @@ function buscarProduto() {
 
 // ── Hover e clique ──────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $("tip");
-let ultimoMouse = null, arrastando = false, moveu = false, down = null;
+let ultimoMouse = null, arrastando = false;
 canvas.addEventListener("pointermove", (ev) => {
+  if (ev.pointerType === "touch") return;                  // dica e contorno são do mouse; no dedo vale o toque
   const rc = canvas.getBoundingClientRect(); ultimoMouse = { x: ev.clientX - rc.left, y: ev.clientY - rc.top };
   mouse.set((ultimoMouse.x / rc.width) * 2 - 1, -(ultimoMouse.y / rc.height) * 2 + 1);
-  if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) moveu = true;
   verHover();
 });
 canvas.addEventListener("pointerleave", () => { tip.style.display = "none"; hoverBox.visible = false; dirty = true; });
-canvas.addEventListener("pointerdown", (ev) => { arrastando = true; down = [ev.clientX, ev.clientY]; moveu = false; tip.style.display = "none"; });
+canvas.addEventListener("pointerdown", () => { arrastando = true; tip.style.display = "none"; });
 window.addEventListener("pointerup", () => { arrastando = false; });
 function acharAlvo() { ray.setFromCamera(mouse, camera); const h = ray.intersectObjects(hits, false)[0]; return h ? h.object.userData.alvo : null; }
 function verHover() {
@@ -319,7 +319,7 @@ function verHover() {
   tip.style.left = Math.min(ultimoMouse.x + 16, Wd - tip.offsetWidth - 8) + "px"; tip.style.top = Math.max(ultimoMouse.y - tip.offsetHeight - 12, 6) + "px";
   dirty = true;
 }
-canvas.addEventListener("click", () => { if (moveu) return; const e = acharAlvo(); if (e) { $("qNum").value = e.p.rot; selecionar(e, false); } });
+aoTocar(canvas, (x, y) => { mouse.set(x, y); const e = acharAlvo(); if (e) { $("qNum").value = e.p.rot; selecionar(e, false); } });
 
 // ── Loop ────────────────────────────────────────────────────────────────────
 let dirty = true, primeiro = true;
@@ -361,7 +361,7 @@ $("bParede").textContent = "Paredes: reais";
 montarParedes(); redimensionar(); pintar();
 requestAnimationFrame(frame);
 /*__UI_JS__*/
-window.__barracao = { state, pal, D, camera, controls, selecionar, buscarProduto, irFileira, scene };
+window.__barracao = { state, pal, D, camera, controls, selecionar, buscarProduto, irFileira, scene, hits };
 </script>
 </body>
 </html>
