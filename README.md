@@ -39,6 +39,20 @@ de saldo são portadas de `lib/galpao_config.dart`, `lib/galpao_saldo.dart` e
   **📦 Caixas** mostra/esconde.
   Passe o mouse numa estrutura para ver os produtos e quantidades; clique para o cartão completo.
   Busca por estrutura (`G7`, `E5`) e por produto (acende em verde as estruturas que o têm).
+- **Abrir uma estrutura da loja:** toque nela e em **Abrir** para ver as prateleiras e as caixas por dentro, com a
+  etiqueta de cada posição, como nas cenas do Gondolas. Tocar numa caixa mostra posição, nome, código e quantidade
+  (posição sem produto mostra `vazia`); tocar numa linha da lista destaca a caixa. ‹ › trocam de estrutura; a Estante
+  Parede tem as seções 13–18 e a gôndola tem as faces 1–6 e o andar. Vindo de uma busca, o produto abre em verde.
+  `E14` no campo Nº abre direto a seção 14.
+  - Cada linha é produto + estante + **coluna** + nível: o mesmo produto em duas posições são duas linhas.
+  - Dois produtos gravados no mesmo slot dividem a altura da caixa, para nenhum ficar escondido.
+  - A cor da caixa vem da categoria do `estoque_mestre`, agrupada em 10 famílias (`categorias.py`), com a legenda no topo
+    da lista. O banco não é alterado. Produto em OUTROS usa a categoria de
+    `categorias_outros.csv` (código;categoria, sem nome porque o repositório é público), lista que só existe aqui; se o cadastro for corrigido, vale o
+    cadastro. Sem categoria nenhuma, usa o `cor_hex` gravado (hoje, cinza).
+  - Ilha e mostruário são desenhos esquemáticos: o banco guarda o número da posição, não o lugar dela no tampo.
+- **Fora do mapa:** estantes 5, 10, 11 e 12 e paletes ativos (tabela `paletes`) com produto não têm lugar na planta. Ficam
+  na lista **Fora do mapa**, entram na busca e abrem a mesma tela (`E5`, `P102` no campo Nº).
 - **Barracão:** a estrutura de 35 × 10 m (paredes de 6 m, porta, portão e porta na parede da frente) com os paletes
   de `barracao_enderecos` (BAR-01 … BAR-100), cada um com a pilha de até 3 gaiolas (o limite do pé-direito) (a do chão em
   `barracao_enderecos`, as de cima em `barracao_gaiolas`). Chips por fileira, busca por `BAR7` e por produto, e botão
@@ -120,10 +134,16 @@ Testes da lógica (opcional): `pip install pytest && pytest tests`.
 | `dados.py` | Cliente Turso (HTTP, só leitura), montagem do JSON, dados de exemplo |
 | `galpao.py` | Planta e regras de saldo/códigos vinculados do galpão (porte do Gondolas) |
 | `loja.py` | Planta da loja e produtos por estrutura (porte do Gondolas) |
-| `ui.css`, `ui.js` | Visual e controles compartilhados pelas cenas (legenda recolhível, botão de rótulos) |
+| `ui.css`, `ui.js` | Visual e controles compartilhados pelas cenas (toque no celular, legenda recolhível, botão de rótulos) |
 | `.streamlit/config.toml` | Tema (cores) e barra de ferramentas do Streamlit |
 | `estocados.py` | Produtos estocados: busca, nome do palete, endereços, resumo de ocupação e a regra `EST:` |
 | `barracao.py` | Medidas e endereços do barracão (porte do Gondolas) |
 | `cena_barracao.html` | Cena Three.js do barracão |
 | `cena.html` | Cena Three.js do galpão |
 | `cena_loja.html` | Cena Three.js da loja |
+| `categorias.py` | Cor das caixas da loja pela categoria do produto |
+| `categorias_outros.csv` | Categoria dos produtos que estão em OUTROS no cadastro (só para a cor) |
+| `loja_geometria.js` | Medidas de cada gôndola, estante, expositor e palete por dentro (porte das cenas do Gondolas) |
+| `loja_detalhe.js`, `loja_detalhe.css` | Tela de detalhe de uma estrutura da loja e lista "Fora do mapa" |
+| `tests/gabarito/` | Etiquetas e medidas geradas pelo código Dart do Gondolas; `gerar.py` refaz quando ele mudar |
+| `tests/toque.cjs`, `tests/toque_mapas.cjs` | Testes com toque em 384 × 720 (precisa de node + playwright; sem eles o pytest pula) |

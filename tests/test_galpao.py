@@ -194,7 +194,8 @@ def test_expositor_de_madeira():
     out = lj.montar([], est, [])
     it = next(i for i in out["itens"] if i["kind"] == "madeira")
     assert it["rot"] == "E24" and it["faixas"] == 3 and it["ocupadas"] == 2
-    assert [p["loc"] for p in it["prod"]] == ["Degrau de baixo", "Degrau de cima"]
+    # na ordem das etiquetas do Gondolas: A (degrau de cima) … R (degrau de baixo)
+    assert [(p["pos"], p["loc"]) for p in it["prod"]] == [("A", "Degrau de cima"), ("R", "Degrau de baixo")]
 
 
 def test_rotas_nao_atravessam_estruturas():
@@ -355,7 +356,7 @@ def test_indice_global_junta_os_tres_mapas():
 def test_ler_tudo_isola_o_mapa_que_falha(monkeypatch):
     import dados as ddg
     # galpão sem leitura (racks None) → só ele vira exemplo; os outros seguem
-    res = [None, None, None, None, None, None, [], [], [], [], [], None]
+    res = [None, None, None, None, None, None, [], [], [], [], [], None, [], [], None]
     monkeypatch.setattr(ddg, "consultar", lambda url, token, sqls: res)
     t = ddg.ler_tudo("http://x", "t")
     assert "galpao" in t["erros"] and "loja" not in t["erros"]

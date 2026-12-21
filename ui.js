@@ -1,4 +1,23 @@
-// Interface compartilhada: botão que oculta os rótulos numéricos.
+// Interface compartilhada pelas três cenas (entra no fim do <script> de cada uma; aoTocar vale desde o começo dele).
+// Toque: o OrbitControls r128 dá preventDefault no touchstart e o celular não gera "click". Vale o pointerup de UM
+// dedo só, que andou menos de 8 px. fn recebe (x, y) de −1 a 1, para o raycaster.
+function aoTocar(alvo, fn) {
+  const dedos = new Set(); let ini = null;
+  alvo.addEventListener("pointerdown", (e) => {
+    dedos.add(e.pointerId);
+    ini = dedos.size === 1 && (e.pointerType !== "mouse" || e.button === 0) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  });
+  const longe = (e) => Math.hypot(e.clientX - ini.x, e.clientY - ini.y) >= 8;
+  window.addEventListener("pointermove", (e) => { if (ini && e.pointerId === ini.id && longe(e)) ini = null; });
+  window.addEventListener("pointerup", (e) => {
+    dedos.delete(e.pointerId);
+    if (!ini || e.pointerId !== ini.id) return;
+    const ok = !longe(e); ini = null; if (!ok) return;
+    const r = alvo.getBoundingClientRect(); fn(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  });
+  window.addEventListener("pointercancel", (e) => { dedos.delete(e.pointerId); ini = null; });
+}
+// Botão que oculta os rótulos numéricos.
 (function () {
   const $$ = (id) => document.getElementById(id);
   const campo = $$("qProd");

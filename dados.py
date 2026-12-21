@@ -330,8 +330,6 @@ _PRODUTOS_DEMO = [
     ("830901", "INSETICIDA FASTAC DUO 5L"),
     ("940020", "SAL MINERAL BOVINO 25KG"),
 ]
-# Cores por categoria do Gondolas (TursoService.categoriaCores): o cor_hex que vai para o layout.
-_CORES_DEMO = ["#2e7d4f", "#2c5fb0", "#6b4a2b", "#d9b46a", "#e87722", "#8b1a1a", "#c8a000", "#4a4a8a"]
 
 
 _TERCEIROS_DEMO = [
@@ -414,59 +412,75 @@ SQL_QTD_LOJA = (
     "SELECT produto_codigo, local_tipo, local_num, face_ou_coluna, andar_ou_nivel, quantidade "
     "FROM estoque_localizado WHERE local_tipo IN ('gondola', 'estante')"
 )
+SQL_PALETES = "SELECT num, apelido, ativo FROM paletes ORDER BY num"
+SQL_CATEGORIAS = "SELECT codigo, categoria FROM estoque_mestre LIMIT 5000"   # à parte: se falhar, só a cor some
+
+
+def _montar_loja_de(gond, est, qtd, paletes, categorias=None, saldos=None) -> dict[str, Any]:
+    if gond is None or est is None:
+        raise TursoErro("não consegui ler gondola_layout / estante_layout")
+    dados = lj.montar(gond, est, qtd or [], paletes, {r["codigo"]: r.get("categoria") or "" for r in categorias or []},
+                      saldos)
+    dados["avisos"] = []
+    if qtd is None:
+        dados["avisos"].append("estoque_localizado não pôde ser lida; as quantidades da loja não aparecem.")
+    if paletes is None:
+        dados["avisos"].append("paletes não pôde ser lida; a lista Fora do mapa pode trazer palete que já saiu da loja.")
+    return dados
 
 
 def ler_loja(url: str, token: str) -> dict[str, Any]:
-    gond, est, qtd = consultar(url, token, [SQL_GONDOLAS, SQL_ESTANTES, SQL_QTD_LOJA])
-    if gond is None or est is None:
-        raise TursoErro("não consegui ler gondola_layout / estante_layout")
-    dados = lj.montar(gond, est, qtd or [])
-    dados["avisos"] = [] if qtd is not None else ["estoque_localizado não pôde ser lida; as quantidades não aparecem."]
-    return dados
+    return _montar_loja_de(*consultar(url, token, [SQL_GONDOLAS, SQL_ESTANTES, SQL_QTD_LOJA, SQL_PALETES, SQL_CATEGORIAS]))
 
 
 def loja_exemplo() -> dict[str, Any]:
     """Loja fictícia, determinística, só para ver o mapa sem o banco."""
     rnd = random.Random(21)
+    cats = {"HERBICIDA": "HERBICIDAS", "FUNGICIDA": "FUNGICIDAS", "INSETICIDA": "INSETICIDAS", "ADUBO": "ADUBOS FOLIARES",
+            "OLEO": "ÓLEOS", "SEMENTE": "SEMENTES"}
+    categorias = {cod: cats.get(nome.split()[0], "OUTROS") for cod, nome in _PRODUTOS_DEMO}
     gond, est, qtd = [], [], []
-    ocupados: set[tuple[int, int, int, int]] = set()          # (estante, coluna, nível, slot) já com caixa
+
+    def por_na_estante(num: int, col: int, nivel: int, slot: int, caixas: int = 1) -> None:
+        cod, nome = rnd.choice(_PRODUTOS_DEMO)
+        est.extend({"produto_codigo": cod, "produto_nome": nome, "estante_num": num, "nivel": nivel, "coluna": col,
+                    "slot": slot + i, "cor_hex": "#888888"} for i in range(caixas))
+        qtd.append({"produto_codigo": cod, "local_tipo": "estante", "local_num": num,
+                    "face_ou_coluna": col, "andar_ou_nivel": nivel, "quantidade": rnd.choice([6, 10, 12, 20, 24, 36])})
+
     for it in lj.ITENS:
-        if it["kind"] == "balcao":
+        if it["tipo"] != "gondola":
             continue
-        for _ in range(rnd.randint(3, 9)):
+        for _ in range(rnd.randint(6, 14)):
             cod, nome = rnd.choice(_PRODUTOS_DEMO)
-            q = rnd.choice([6, 10, 12, 20, 24, 36])
-            if it["tipo"] == "gondola":
-                face, andar = rnd.randint(1, 6), rnd.randint(0, 2)
-                ang = math.radians(90 - 60 * (face - 1))
-                raio = lj.GONDOLA_PRATELEIRAS[andar][0] * 0.7      # na escala da cena de detalhe do app
-                gond.append({"produto_codigo": cod, "produto_nome": nome, "gondola_num": it["n"],
-                             "andar": andar, "pos_x": raio * math.cos(ang), "pos_z": raio * math.sin(ang),
-                             "cor_hex": rnd.choice(_CORES_DEMO)})
-                qtd.append({"produto_codigo": cod, "local_tipo": "gondola", "local_num": it["n"],
-                            "face_ou_coluna": face, "andar_ou_nivel": andar, "quantidade": q})
+            face, andar = rnd.randint(1, 6), rnd.randint(0, 2)
+            ang, raio = math.radians(90 - 60 * (face - 1) + rnd.uniform(-18, 18)), (2.4, 1.6, 0.8)[andar]
+            gond.append({"produto_codigo": cod, "produto_nome": nome, "gondola_num": it["n"], "andar": andar,
+                         "pos_x": raio * math.cos(ang), "pos_z": raio * math.sin(ang), "cor_hex": "#888888"})
+            qtd.append({"produto_codigo": cod, "local_tipo": "gondola", "local_num": it["n"],
+                        "face_ou_coluna": face, "andar_ou_nivel": andar, "quantidade": rnd.choice([6, 10, 12, 20, 24, 36])})
+    um_por_posicao = (lj.MAGNOJET, lj.NELLORE, lj.MONITOR, lj.MADEIRA, lj.ILHA, lj.MOSTRUARIO, 101)
+    for num in (*lj.ORDEM_NAVEGACAO, 101):
+        if num in (10, 11, 12):
+            continue
+        for col, nivel, _ in lj.posicoes(num):
+            if rnd.random() < 0.45:
+                continue                                              # posição vazia
+            if num in um_por_posicao:
+                por_na_estante(num, col, nivel, 0)
             else:
-                nivel = rnd.randint(0, lj.niveis_produto(it["n"]) - 1)
-                num = it["n"] + (rnd.randint(0, 5) if it["kind"] == "parede" else 0)
-                col = rnd.randint(0, lj.PRODUTOS_POR_ESPACO_ILHA - 1) if it["kind"] == "ilha" else 0
-                if it["kind"] not in ("ilha", "mostruario"):
-                    col = rnd.randint(0, 2)
-                # Slot livre: dois produtos no mesmo slot seriam uma caixa mista (sorteio repetido é pulado).
-                slot = rnd.randint(0, 3)
-                if (num, col, nivel, slot) in ocupados:
-                    continue
-                ocupados.add((num, col, nivel, slot))
-                est.append({"produto_codigo": cod, "produto_nome": nome, "estante_num": num, "nivel": nivel,
-                            "coluna": col, "slot": slot, "cor_hex": rnd.choice(_CORES_DEMO)})
-                qtd.append({"produto_codigo": cod, "local_tipo": "estante", "local_num": num,
-                            "face_ou_coluna": col, "andar_ou_nivel": nivel, "quantidade": q})
+                por_na_estante(num, col, nivel, 0, rnd.choice([1, 2]))
+                if rnd.random() < 0.4:
+                    por_na_estante(num, col, nivel, 2)
     # Uma caixa mista de exemplo na Estante Parede (E13·4: coluna 0, nível 2), como no Gondolas.
     for cod, nome, q in _CAIXA_MISTA_DEMO:
+        categorias[cod] = "PECAS/ACESSORIOS DE PULV"
         est.append({"produto_codigo": cod, "produto_nome": nome, "estante_num": lj.PAREDE_MIN, "nivel": 2,
                     "coluna": 0, "slot": 5, "cor_hex": "#95a5a6", "caixa_nome": "Peças Hoppner"})
         qtd.append({"produto_codigo": cod, "local_tipo": "estante", "local_num": lj.PAREDE_MIN,
                     "face_ou_coluna": 0, "andar_ou_nivel": 2, "quantidade": q})
-    dados = lj.montar(gond, est, qtd, {"900105": "sobra", "900108": "falta", "900106": "ok"})
+    dados = lj.montar(gond, est, qtd, [{"num": 101, "apelido": "exemplo", "ativo": 1}], categorias,
+                      {"900105": "sobra", "900108": "falta", "900106": "ok"})
     dados["avisos"] = []
     return dados
 
@@ -534,7 +548,7 @@ def indice_global(galpao: dict[str, Any], loja: dict[str, Any], barracao: dict[s
             for p in [r, *r.get("it", [])]:
                 if p["c"].strip():
                     out.append({"c": p["c"], "n": p["nome"], "a": "galpao", "w": pos})
-    for it in loja["itens"]:
+    for it in [*loja["itens"], *loja.get("fora", [])]:
         for p in it["prod"]:
             if p["c"].strip():
                 out.append({"c": p["c"], "n": p["n"], "a": "loja", "w": it["rot"]})
@@ -563,9 +577,9 @@ def ler_tudo(url: str, token: str) -> dict[str, Any]:
     (anotado em `erros`), sem derrubar os outros."""
     res = consultar(url, token, [SQL_RACKS, SQL_POSICOES, SQL_MESTRE, SQL_MAPA, SQL_MAPA_COD, SQL_ENDERECADO,
                                  SQL_GONDOLAS, SQL_ESTANTES, SQL_QTD_LOJA, SQL_BARRACAO, es.SQL_ESTOCADOS, SQL_ITENS,
-                                 SQL_BARRACAO_GAIOLAS])
+                                 SQL_BARRACAO_GAIOLAS, SQL_PALETES, SQL_CATEGORIAS])
     # Estocado entregue (saldo zerado em materiais_terceiros) sai do mapa já na leitura: baixa automática.
-    gaiolas = res[12] if len(res) > 12 else None
+    gaiolas = res[12]
     res[0], res[11], res[9], gaiolas, baixados = es.tirar_entregues(res[0], res[11], res[9], res[10], gaiolas)
     erros: dict[str, str] = {}
     try:
@@ -573,12 +587,11 @@ def ler_tudo(url: str, token: str) -> dict[str, Any]:
     except TursoErro as e:
         galpao, erros["galpao"] = dados_exemplo(), str(e)
     gond, est, qtd, barr, terc = res[6:11]
-    if gond is None or est is None:
-        loja, erros["loja"] = loja_exemplo(), "não consegui ler gondola_layout / estante_layout"
-    else:
-        saldos = saldos_das_caixas(est, res[2], _vinculos(res[3], res[4]), res[5])
-        loja = lj.montar(gond, est, qtd or [], saldos)
-        loja["avisos"] = [] if qtd is not None else ["estoque_localizado não pôde ser lida; as quantidades da loja não aparecem."]
+    try:
+        saldos = saldos_das_caixas(est or [], res[2], _vinculos(res[3], res[4]), res[5])
+        loja = _montar_loja_de(gond, est, qtd, res[13], res[14], saldos)
+    except TursoErro as e:
+        loja, erros["loja"] = loja_exemplo(), str(e)
     barracao = br.montar(barr, gaiolas)
     return {"galpao": galpao, "loja": loja, "barracao": barracao, "erros": erros,
             "estocados": estocados_da_cena(terc, galpao, barracao), "baixados": baixados}

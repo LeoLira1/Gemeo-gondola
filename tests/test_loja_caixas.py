@@ -22,6 +22,6 @@ def test_caixas_vao_para_a_estrutura_com_posicao_e_cor():
 
 
 def test_cor_caixa_rejeita_lixo():
-    assert lj.cor_caixa("#ABCDEF") == "#ABCDEF"
-    assert lj.cor_caixa("red") == "#888888"
-    assert lj.cor_caixa("#12345G") == "#888888"
+    assert lj.cor_valida("#ABCDEF") == "#abcdef"
+    assert lj.cor_valida("red") == "#888888"
+    assert lj.cor_valida("#12345G") == "#888888"

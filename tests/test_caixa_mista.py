@@ -32,7 +32,7 @@ def test_montar_poe_a_caixa_na_estrutura_do_mapa_com_quantidade_e_saldo():
     est = [_linha("A", "ANEL", num=14, caixa_nome="Peças"), _linha("B", "BICO", num=14), _linha("C", "CANO", num=14, slot=0)]
     qtd = [{"produto_codigo": "A", "local_tipo": "estante", "local_num": 14, "face_ou_coluna": 0,
             "andar_ou_nivel": 2, "quantidade": 6}]
-    loja = lj.montar([], est, qtd, {"A": "falta", "B": "ok"})
+    loja = lj.montar([], est, qtd, saldos={"A": "falta", "B": "ok"})
     parede = next(i for i in loja["itens"] if i["n"] == lj.PAREDE_MIN)
     [cx] = parede["mistas"]
     assert cx["nome"] == "Peças" and cx["e"] == 14 and cx["s"] == 5

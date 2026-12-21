@@ -1049,6 +1049,7 @@ const mouse = new THREE.Vector2();
 const tip = $("tip");
 let ultimoMouse = null;
 canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch") return;                  // dica e contorno são do mouse; no dedo vale o toque
   const rc = canvas.getBoundingClientRect();
   ultimoMouse = { x: e.clientX - rc.left, y: e.clientY - rc.top };
   mouse.set((ultimoMouse.x / rc.width) * 2 - 1, -(ultimoMouse.y / rc.height) * 2 + 1);
@@ -1129,17 +1130,12 @@ function verHover() {
 let e_dragging = false;
 canvas.addEventListener("pointerdown", () => { e_dragging = true; tip.style.display = "none"; });
 window.addEventListener("pointerup", () => { e_dragging = false; });
-canvas.addEventListener("click", (e) => {
-  // clique numa pilha seleciona a posição (abre o cartão com os níveis)
-  const rc = canvas.getBoundingClientRect();
-  mouse.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
-  ray.setFromCamera(mouse, camera);
+aoTocar(canvas, (x, y) => {
+  // toque ou clique numa pilha seleciona a posição (abre o cartão com os níveis)
+  mouse.set(x, y); ray.setFromCamera(mouse, camera);
   const hit = ray.intersectObjects(alvos, false)[0];
-  if (hit && !moveu && hit.object.userData.n) { state.sel = hit.object.userData.n; qNum.value = String(state.sel); atualizarSelecao(); pintar(); }
+  if (hit && hit.object.userData.n) { state.sel = hit.object.userData.n; qNum.value = String(state.sel); atualizarSelecao(); pintar(); }
 });
-let moveu = false, down = null;
-canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; moveu = false; });
-canvas.addEventListener("pointermove", (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) moveu = true; });
 
 // ── Loop ────────────────────────────────────────────────────────────────────
 let dirty = true;
@@ -1215,7 +1211,7 @@ redimensionar();
 refrescar();
 enquadrarVista(false);
 requestAnimationFrame(frame);
-window.__galpao = { state, casas, D, escada, lavaolhos, mesa, empilhadeiras, irParte, irParaPosicao, aplicarBuscaProduto, camera, controls, renderer, scene };
+window.__galpao = { state, casas, D, escada, lavaolhos, mesa, empilhadeiras, irParte, irParaPosicao, aplicarBuscaProduto, camera, controls, renderer, scene, alvos };
 /*__UI_JS__*/
 </script>
 </body>
