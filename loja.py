@@ -55,6 +55,11 @@ GONDOLA_ESCALA = GONDOLA_R / 3.4
 ALTURA_GONDOLA = (3.43 + 0.26 / 2) * GONDOLA_ESCALA
 ESTANTE_H = 0.85
 
+# Caixa mista (Gondolas, lib/caixa_mista.dart): uma caixa de estante com 2 a 5 produtos. No banco é mais de uma linha
+# de estante_layout no mesmo (estante_num, coluna, nivel, slot), na ordem do id; o nome opcional da caixa fica em
+# estante_layout.caixa_nome (coluna que só existe depois que o app novo abre no banco — por isso o SELECT *).
+PRODUTOS_MAX_POR_CAIXA = 5
+
 # Cada item: (tipo, numero, x, z, w, d). Os 12 primeiros são gôndolas.
 _G = [(12, 3, 4), (7, 5, 4), (5, 7, 4), (11, 3, 6), (4, 7, 6), (10, 3, 8),
       (3, 7, 8), (9, 3, 10), (2, 7, 10), (8, 3, 12), (6, 5, 12), (1, 7, 12)]
@@ -390,12 +395,57 @@ def _vista(tipo: str, numero: int, nome: str, mapa: str | None) -> dict[str, Any
 ORDEM_NAVEGACAO = (1, 2, 13, 14, 15, 16, 17, 18, 5, 6, 7, 8, 9, 10, 11, 12, 19, 20, MADEIRA, ILHA, MOSTRUARIO)
 
 
+def caixas_gondola(r: dict[str, Any], cor: str) -> dict[str, Any]:
+    """Uma caixa da gôndola no mapa: andar e pos_x/pos_z como o app grava (escala da cena de detalhe, raio até 3,4)."""
+    return {"c": r.get("produto_codigo") or "", "h": cor, "a": _clamp(int(r.get("andar") or 0), 0, 2),
+            "x": round(_num(r.get("pos_x")), 3), "z": round(_num(r.get("pos_z")), 3)}
+
+
+def caixas_estante(r: dict[str, Any], cor: str) -> dict[str, Any]:
+    """Uma caixa da estante no mapa: número (seção, na Estante Parede), coluna, nível e slot como o app grava."""
+    num = int(r.get("estante_num") or 0)
+    return {"c": r.get("produto_codigo") or "", "h": cor, "e": num,
+            "col": max(0, int(r.get("coluna") or 0)), "niv": _clamp(int(r.get("nivel") or 0), 0, niveis_produto(num) - 1),
+            "s": max(0, int(r.get("slot") or 0))}
+
+
+def caixas_mistas(estantes: list[dict[str, Any]]) -> dict[tuple[int, int, int, int], dict[str, Any]]:
+    """As caixas com 2 ou mais produtos: (estante, coluna, nivel, slot) → {nome, codigos, nomes}.
+
+    As linhas chegam na ordem do id; dentro da caixa é a ordem em que os produtos entraram (a fatia de cima é a
+    do primeiro). O nome vale o da primeira linha que tiver um.
+    """
+    caixas: dict[tuple[int, int, int, int], dict[str, Any]] = {}
+    for r in estantes:
+        cod = (r.get("produto_codigo") or "").strip()
+        if not cod:
+            continue
+        chave = (int(r.get("estante_num") or 0), int(r.get("coluna") or 0), int(r.get("nivel") or 0),
+                 int(r.get("slot") or 0))
+        cx = caixas.setdefault(chave, {"nome": None, "codigos": [], "nomes": {}})
+        if cod not in cx["codigos"]:
+            cx["codigos"].append(cod)
+            cx["nomes"][cod] = r.get("produto_nome") or ""
+        nome = (r.get("caixa_nome") or "").strip()
+        if nome and not cx["nome"]:
+            cx["nome"] = nome
+    return {k: v for k, v in caixas.items() if len(v["codigos"]) > 1}
+
+
+def _aceita_caixa_mista(num: int) -> bool:
+    """Estruturas com vários slots por posição (madeira, EDR-300, Estante Parede). Expositores, ilha, mostruário e
+    paletes têm um produto por endereço."""
+    return not (num in ESTANTES_REMOVIDAS or num in (MAGNOJET, NELLORE, MONITOR, MADEIRA, ILHA, MOSTRUARIO)
+                or num >= PALETE_MIN)
+
+
 def montar(
     gondolas: list[dict[str, Any]],
     estantes: list[dict[str, Any]],
     quantidades: list[dict[str, Any]],
     paletes: list[dict[str, Any]] | None = None,
     categorias: dict[str, str] | None = None,
+    saldos: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Cruza gondola_layout, estante_layout, estoque_localizado e paletes e devolve o JSON da cena.
 
@@ -403,6 +453,8 @@ def montar(
     duas linhas, cada uma com a sua quantidade. Várias caixas dele na mesma posição (slots) continuam uma linha só.
     `paletes` None = tabela não lida: os paletes com produto aparecem mesmo assim, sem saber se estão ativos.
     `categorias` = {código: categoria do estoque_mestre}, que dá a cor da caixa (ver categorias.py).
+    `saldos` (código → "falta" | "sobra" | "ok") pinta as fatias das caixas mistas; sem ele, a fatia fica com a cor
+    neutra (saldo desconhecido).
     """
     def _cor_e_familia(cod: str, r: dict[str, Any]) -> dict[str, str]:
         fam = ct.familia(ct.categoria_do_produto(cod, (categorias or {}).get(cod)))
@@ -426,9 +478,12 @@ def montar(
 
     por_item: dict[tuple[str, int], list[dict[str, Any]]] = {}
     vistos: dict[tuple, dict[str, Any]] = {}
+    # Caixas físicas do mapa, uma por linha do layout (o mesmo produto pode ter várias caixas na mesma faixa).
+    caixas: dict[tuple[str, int], list[dict[str, Any]]] = {}
     for r in gondolas:
         cod = r.get("produto_codigo") or ""
         num = int(r.get("gondola_num") or 0)
+        caixas.setdefault(("gondola", num), []).append(caixas_gondola(r, _cor_e_familia(cod, r)["cor"]))
         a = _clamp(int(r.get("andar") or 0), 0, 2)
         x, z = _num(r.get("pos_x")), _num(r.get("pos_z"))
         face = face_from_pos(x, z)
@@ -449,6 +504,8 @@ def montar(
         num = int(r.get("estante_num") or 0)
         if num in ESTANTES_REMOVIDAS or (num == NELLORE and int(r.get("nivel") or 0) == 0):
             continue
+        caixas.setdefault(("estante", numero_no_mapa("estante", num)), []).append(
+            caixas_estante(r, _cor_e_familia(cod, r)["cor"]))
         col, niv = endereco(num, r.get("coluna"), r.get("nivel"))
         p = vistos.get((cod, num, col, niv))
         if p is None:
@@ -461,6 +518,22 @@ def montar(
         slot = int(r.get("slot") or 0)
         if slot not in p["slots"]:
             p["slots"].append(slot)
+
+    # Caixas mistas: vão para a estrutura do mapa com as fatias (código, nome, quantidade na posição, saldo).
+    # A quantidade é a do produto NA POSIÇÃO (estoque_localizado não tem slot), como no app.
+    mistas_por_item: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for (num, col, niv_db, slot), cx in caixas_mistas(estantes).items():
+        if not _aceita_caixa_mista(num):
+            continue
+        niv = _clamp(niv_db, 0, niveis_produto(num) - 1)
+        pos = endereco(num, col, niv_db)
+        mistas_por_item.setdefault(("estante", numero_no_mapa("estante", num)), []).append({
+            "nome": cx["nome"],
+            "loc": f"{_local_estante(num, *pos)} · slot {slot + 1}",
+            "e": num, "col": max(0, col), "niv": niv, "s": max(0, slot),
+            "pr": [{"c": c, "n": cx["nomes"][c], "q": somas.get(("e", c, num, *pos)),
+                    "st": (saldos or {}).get(c)} for c in cx["codigos"]],
+        })
 
     catalogo: dict[str, str] = {}
 
@@ -480,7 +553,16 @@ def montar(
     vistas: dict[tuple[str, int], dict[str, Any]] = {}
     for it in ITENS:
         prods, ocupadas = fechar(por_item.pop((it["tipo"], it["n"]), []))
+        mistas = sorted(mistas_por_item.get((it["tipo"], it["n"]), []),
+                        key=lambda c: (c["e"], c["niv"], c["col"], c["s"]))
+        # Cada produto de caixa mista aponta ("mx") para a (primeira) caixa dele na posição: o cartão agrupa por ela.
+        for i, cx in enumerate(mistas):
+            codigos, pos = {f["c"] for f in cx["pr"]}, endereco(cx["e"], cx["col"], cx["niv"])
+            for p in prods:
+                if "mx" not in p and p["c"] in codigos and (p["e"], p["col"], p["niv"]) == (cx["e"], *pos):
+                    p["mx"] = i
         itens.append({**it, "rot": rotulo_curto(it), "nome": nome_estrutura(it), "prod": prods,
+                      "cx": caixas.get((it["tipo"], it["n"]), []), "mistas": mistas,
                       "faixas": faixas(it), "ocupadas": min(ocupadas, faixas(it))})
         if it["kind"] == "balcao":
             continue
@@ -510,6 +592,7 @@ def montar(
         "gondola": {"r": GONDOLA_R, "prat": [list(p) for p in GONDOLA_PRATELEIRAS], "escala": GONDOLA_ESCALA},
         "estanteH": ESTANTE_H,
         "ilha": {"colunas": COLUNAS_ESPACOS_ILHA, "espacos": ESPACOS_ILHA},
+        "caixaMax": PRODUTOS_MAX_POR_CAIXA,
         "alturaBoneco": ALTURA_GONDOLA,
         "itens": itens,
         "fora": fora,
