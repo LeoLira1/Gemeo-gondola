@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/*__UI_CSS__*/</style>
+<style>/*__DETALHE_CSS__*/</style>
 </head>
 <body>
 <div id="wrap">
   <canvas id="gl"></canvas>
   <div id="top"><div class="row">
-    <div class="panel field"><label for="qNum">Nº</label><input id="qNum" class="num" placeholder="G7, E5, ilha ou mostruário" autocomplete="off"></div>
+    <div class="panel field"><label for="qNum">Nº</label><input id="qNum" class="num" placeholder="G7, E14, P102, ilha" autocomplete="off"></div>
     <div class="panel field"><label for="qProd">Produto</label><input id="qProd" placeholder="nome, código ou 2 termos" autocomplete="off"></div>
     <button class="btn" id="bVista" title="Voltar ao enquadramento inicial">⟲ Vista</button>
     <button class="btn" id="bBoneco" title="Quantos bonecos caminham pela loja">🚶 1</button>
+    <button class="btn" id="bFora" title="Estruturas com produto que não estão desenhadas na planta">Fora do mapa</button>
     <span id="msg"></span>
   </div></div>
   <div id="info" class="panel"></div>
@@ -27,6 +29,14 @@
   </div>
   <div id="stats" class="panel"></div>
   <div id="tip"></div>
+  <div id="fora" class="panel"></div>
+  <div id="det" role="dialog" aria-label="Detalhe da estrutura">
+    <div id="dTopo"><button class="btn" id="dVoltar">← Voltar</button><div id="dTit"></div>
+      <button class="btn" id="dAnt" aria-label="Estrutura anterior" title="Anterior">‹</button><button class="btn" id="dProx" aria-label="Próxima estrutura" title="Próxima">›</button></div>
+    <div id="dChips"></div>
+    <div id="dPalco"><canvas id="dGl"></canvas><div id="dFicha" aria-live="polite"></div><button class="btn" id="dVista" title="Voltar ao enquadramento">⟲ Vista</button></div>
+    <div id="dLista"></div>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -44,6 +54,24 @@ const $ = (id) => document.getElementById(id);
 const fold = (s) => (s || "").toString().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const normCod = (c) => (c || "").trim().toUpperCase();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Toque: o OrbitControls r128 dá preventDefault no touchstart e o celular não gera "click". Vale o pointerup de UM
+// dedo só, que andou menos de 8 px. fn recebe (x, y) de −1 a 1, para o raycaster.
+function aoTocar(alvo, fn) {
+  const dedos = new Set(); let ini = null;
+  alvo.addEventListener("pointerdown", (e) => {
+    dedos.add(e.pointerId);
+    ini = dedos.size === 1 && (e.pointerType !== "mouse" || e.button === 0) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  });
+  const longe = (e) => Math.hypot(e.clientX - ini.x, e.clientY - ini.y) >= 8;
+  window.addEventListener("pointermove", (e) => { if (ini && e.pointerId === ini.id && longe(e)) ini = null; });
+  window.addEventListener("pointerup", (e) => {
+    dedos.delete(e.pointerId);
+    if (!ini || e.pointerId !== ini.id) return;
+    const ok = !longe(e); ini = null; if (!ok) return;
+    const r = alvo.getBoundingClientRect(); fn(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  });
+  window.addEventListener("pointercancel", (e) => { dedos.delete(e.pointerId); ini = null; });
+}
 const LW = D.loja.w, LH = D.loja.h, PE = D.loja.parede, PH = D.loja.paredeH, EH = D.estanteH;
 
 // ── Three.js ────────────────────────────────────────────────────────────────
@@ -364,13 +392,16 @@ function selecionar(rot, voar) {
   pintar();
   if (voar) { const alvo = new THREE.Vector3(it.x, 0.4, it.z); voarPara(alvo, alvo.clone().addScaledVector(DIR, 8)); }
 }
+// O mesmo produto em duas posições são duas linhas: aqui conta produto, não linha.
+const contar = (prod) => { const n = new Set(prod.map((p) => normCod(p.c))).size; return `${n} produto${n === 1 ? "" : "s"} · ${fmt.format(totalUn(prod))} un`; };
 function totalUn(prod) { return prod.reduce((s, p) => s + (p.q || 0), 0); }
 function mostrarInfo(e) {
   const it = e.it, el = $("info"), prod = it.prod;
   const linhas = prod.length
-    ? prod.map((p) => `<div class="lv${state.matched.has(normCod(p.c)) ? " m" : ""}"><span class="l">${esc(p.loc)}</span><span class="p">${esc(p.n || p.c)}<br><b>${p.q == null ? "—" : fmt.format(p.q) + " un"}</b></span></div>`).join("")
+    ? prod.map((p) => `<div class="lv${state.matched.has(normCod(p.c)) ? " m" : ""}"><span class="l">${p.slots && !["ilha", "mostruario"].includes(it.kind) ? `<b>${esc(p.pos)}</b><br>` : ""}${esc(p.loc)}</span><span class="p">${esc(p.n || p.c)}<br><b>${p.q == null ? "—" : fmt.format(p.q) + " un"}</b></span></div>`).join("")
     : `<div class="lv"><span></span><span class="p">Nenhum produto endereçado</span></div>`;
-  el.innerHTML = `<button class="x" title="Fechar">×</button><h4>${esc(it.rot)} · ${esc(it.nome)}</h4><div class="sub">${prod.length} produto${prod.length === 1 ? "" : "s"} · ${fmt.format(totalUn(prod))} un</div>${linhas}`;
+  el.innerHTML = `<button class="x" title="Fechar">×</button><h4>${esc(it.rot)} · ${esc(it.nome)}</h4><div class="sub">${contar(prod)}</div><button class="abrir">Abrir</button>${linhas}`;
+  el.scrollTop = 0; el.querySelector(".abrir").onclick = () => Detalhe.abrirDoMapa(it.rot);
   el.style.display = "block";
   el.querySelector(".x").onclick = () => { state.sel = null; $("qNum").value = ""; selGrupo.visible = false; el.style.display = "none"; pintar(); };
 }
@@ -388,8 +419,18 @@ function acharPorNumero(txt) {
   }
   return null;
 }
+// "E14" abre a seção 14 da parede; E5, E10–E12 e paletes (P102) não estão na planta e abrem direto no detalhe.
+function vistaPorNumero(txt) {
+  const m = /^\s*(e|p|palete)?\s*(\d{1,3})\s*$/i.exec(txt);
+  if (!m || (!m[1] && +m[2] <= 12)) return null;                       // só o número: 1–12 é gôndola
+  return D.vistas.find((v) => v.t === "estante" && v.n === +m[2] && (v.k === "parede" || !v.mapa) && (!/^p/i.test(m[1] || "") || v.k === "palete"));
+}
 let tNum = null;
-const irNumero = () => { const v = $("qNum").value.trim(); if (!v) { selecionar(null); return; } const r = acharPorNumero(v); if (r) selecionar(r, true); };
+const irNumero = () => {
+  const v = $("qNum").value.trim(); if (!v) { selecionar(null); return; }
+  const vista = vistaPorNumero(v); if (vista) { if (vista.mapa) selecionar(vista.mapa, false); Detalhe.abrir(vista); return; }
+  const r = acharPorNumero(v); if (r) selecionar(r, true);
+};
 $("qNum").addEventListener("input", () => { clearTimeout(tNum); tNum = setTimeout(irNumero, 350); });
 $("qNum").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(tNum); irNumero(); } });
 
@@ -403,11 +444,28 @@ function buscarProduto() {
   const achados = termos.length ? catalogo.filter((p) => termos.every((t) => p.k.includes(t))) : [];
   state.matched = new Set(achados.map((p) => normCod(p.c)));
   pintar();
-  const n = estruturas.filter((e) => e.matched).length;
+  pintarFora();
+  const n = estruturas.filter((e) => e.matched).length + D.fora.filter(temBuscado).length;
   $("msg").innerHTML = !termos.length ? "" : !achados.length ? "nenhum produto nas gôndolas e estantes"
     : `<b>${achados.length}</b> produto${achados.length > 1 ? "s" : ""} · <b>${n}</b> estrutura${n === 1 ? "" : "s"}`;
   const e = estruturas[idxSel()]; if (e) mostrarInfo(e);
 }
+
+// ── Fora do mapa: estruturas com produto que a planta não desenha ────────────
+const temBuscado = (f) => f.prod.some((p) => state.matched.has(normCod(p.c)));
+function pintarFora() {
+  const n = D.fora.filter(temBuscado).length, b = $("bFora");
+  b.style.display = D.fora.length ? "" : "none"; b.classList.toggle("m", n > 0);
+  b.textContent = n ? `Fora do mapa · ${n} com o produto` : `Fora do mapa (${D.fora.length})`;
+  $("fora").innerHTML = `<button class="x" title="Fechar">×</button><h4>Fora do mapa</h4><div class="sub">Têm produto, mas não estão desenhadas na planta. Toque para abrir.</div>`
+    + [...D.fora].sort((x, y) => temBuscado(y) - temBuscado(x)).map((f) => `<button class="ln${temBuscado(f) ? " m" : ""}" data-rot="${esc(f.rot)}"><b>${esc(f.rot)}</b><span>${esc(f.nome)}</span><small>${contar(f.prod)}</small></button>`).join("");
+}
+$("bFora").onclick = () => { const p = $("fora"); if (p.style.display !== "block") selecionar(null); p.style.display = p.style.display === "block" ? "none" : "block"; };
+$("fora").addEventListener("click", (e) => {
+  const l = e.target.closest(".ln");
+  if (l) Detalhe.abrir(D.vistas.find((v) => !v.mapa && v.rot === l.dataset.rot));
+  if (l || e.target.closest(".x")) $("fora").style.display = "none";
+});
 
 // ── Bonecos (funcionário e cliente) ─────────────────────────────────────────
 const PAL = [
@@ -481,16 +539,16 @@ function andarBonecos(dt) {
 
 // ── Tooltip e cliques ───────────────────────────────────────────────────────
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $("tip");
-let ultimoMouse = null, arrastando = false, moveu = false, down = null;
+let ultimoMouse = null, arrastando = false;
 canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch") return;                  // dica e contorno são do mouse; no dedo vale o toque
   const rc = canvas.getBoundingClientRect();
   ultimoMouse = { x: e.clientX - rc.left, y: e.clientY - rc.top };
   mouse.set((ultimoMouse.x / rc.width) * 2 - 1, -(ultimoMouse.y / rc.height) * 2 + 1);
-  if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) moveu = true;
   verHover();
 });
 canvas.addEventListener("pointerleave", () => { tip.style.display = "none"; hoverBox.visible = false; dirty = true; });
-canvas.addEventListener("pointerdown", (e) => { arrastando = true; down = [e.clientX, e.clientY]; moveu = false; tip.style.display = "none"; });
+canvas.addEventListener("pointerdown", () => { arrastando = true; tip.style.display = "none"; });
 window.addEventListener("pointerup", () => { arrastando = false; });
 function acharEstrutura() { ray.setFromCamera(mouse, camera); const h = ray.intersectObjects(hits, false)[0]; return h ? estruturas[h.object.userData.idx] : null; }
 function verHover() {
@@ -502,12 +560,12 @@ function verHover() {
   tip.textContent = "";
   const add = (tag, txt, cls) => { const el = document.createElement(tag); el.textContent = txt; if (cls) el.className = cls; tip.appendChild(el); return el; };
   add("b", `${it.rot} · ${it.nome}`);
-  add("div", prod.length ? `${prod.length} produto${prod.length === 1 ? "" : "s"} · ${fmt.format(totalUn(prod))} un` : "Nenhum produto endereçado", "s");
+  add("div", prod.length ? contar(prod) : "Nenhum produto endereçado", "s");
   const ordem = [...prod].sort((a, b) => (state.matched.has(normCod(b.c)) - state.matched.has(normCod(a.c))));
   for (const p of ordem.slice(0, 8)) {
-    const li = add("div", `${p.n || p.c} — ${p.q == null ? "—" : fmt.format(p.q) + " un"}  (${p.loc})`, "li" + (state.matched.has(normCod(p.c)) ? " m" : ""));
+    const li = add("div", `${p.n || p.c} — ${p.q == null ? "—" : fmt.format(p.q) + " un"}  (${p.slots ? p.pos + " · " : ""}${p.loc})`, "li" + (state.matched.has(normCod(p.c)) ? " m" : ""));
   }
-  if (prod.length > 8) add("div", `+ ${prod.length - 8} produtos (clique para ver todos)`, "s");
+  if (prod.length > 8) add("div", `+ ${prod.length - 8} endereços (clique para ver todos)`, "s");
   const h = e.S.h, w = e.it.kind === "gondola" ? D.gondola.r * 2 : e.it.w, d = e.it.kind === "gondola" ? D.gondola.r * 2 : e.it.d;
   hoverBox.scale.set(w + 0.1, h + 0.05, d + 0.1); hoverBox.position.set(e.it.x, h / 2, e.it.z); hoverBox.visible = true;
   tip.style.display = "block";
@@ -516,8 +574,8 @@ function verHover() {
   tip.style.top = Math.max(ultimoMouse.y - tip.offsetHeight - 12, 6) + "px";
   dirty = true;
 }
-canvas.addEventListener("click", () => {
-  if (moveu) return;
+aoTocar(canvas, (x, y) => {
+  mouse.set(x, y);
   const e = acharEstrutura();
   if (e) { $("qNum").value = e.it.rot; selecionar(e.it.rot, false); }
 });
@@ -538,6 +596,7 @@ const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const tmpV = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
+  if (Detalhe.aberto) { ultimo = now; return; }             // o mapa descansa enquanto o detalhe está aberto
   const dt = Math.min((now - ultimo) / 1000, 0.05); ultimo = now;
   if (tween) {
     const k = Math.min((now - tween.t0) / tween.dur, 1), e = ease(k);
@@ -556,14 +615,17 @@ function frame(now) {
   dirty = false; renderer.render(scene, camera);
 }
 
+/*__GEOMETRIA_JS__*/
+/*__DETALHE_JS__*/
+
 // ── Início ──────────────────────────────────────────────────────────────────
 const nG = estruturas.filter((e) => e.it.tipo === "gondola").length;
 const nE = estruturas.filter((e) => e.it.tipo === "estante" && e.it.kind !== "balcao").length;
 const nProd = new Set(D.itens.flatMap((i) => i.prod.map((p) => normCod(p.c)))).size;
 $("stats").innerHTML = `<b>${nG}</b> gôndolas · <b>${nE}</b> estantes e expositores · <b>${nProd}</b> produtos endereçados`;
-redimensionar(); pintar(); aplicarBonecos();
+redimensionar(); pintar(); pintarFora(); aplicarBonecos();
 requestAnimationFrame(frame);
-window.__loja = { state, estruturas, D, camera, controls, selecionar, buscarProduto, bonecos, scene };
+window.__loja = { state, estruturas, D, camera, controls, selecionar, buscarProduto, bonecos, scene, hits, Detalhe };
 /*__UI_JS__*/
 </script>
 </body>

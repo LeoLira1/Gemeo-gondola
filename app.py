@@ -19,6 +19,10 @@ import dados as dd
 ALTURA_MAPA = 720
 UI_CSS = Path(__file__).with_name("ui.css")
 UI_JS = Path(__file__).with_name("ui.js")
+# marcador na cena → arquivo que entra no lugar (os da loja só existem em cena_loja.html)
+PARTES = {"/*__UI_CSS__*/": UI_CSS, "/*__UI_JS__*/": UI_JS}
+PARTES |= {m: Path(__file__).with_name(a) for m, a in (("/*__DETALHE_CSS__*/", "loja_detalhe.css"),
+           ("/*__GEOMETRIA_JS__*/", "loja_geometria.js"), ("/*__DETALHE_JS__*/", "loja_detalhe.js"))}
 CENAS = {"galpao": Path(__file__).with_name("cena.html"), "loja": Path(__file__).with_name("cena_loja.html"),
          "barracao": Path(__file__).with_name("cena_barracao.html")}
 
@@ -94,8 +98,9 @@ def cena_html(dados: dict, mapa: str, indice: list, estocados: dict) -> str:
         .replace(" ", "\\u2029")
     )
     html = CENAS[mapa].read_text(encoding="utf-8")
-    html = html.replace("/*__UI_CSS__*/", UI_CSS.read_text(encoding="utf-8"), 1)
-    html = html.replace("/*__UI_JS__*/", UI_JS.read_text(encoding="utf-8"), 1)
+    for marcador, arquivo in PARTES.items():
+        if marcador in html:
+            html = html.replace(marcador, arquivo.read_text(encoding="utf-8"), 1)
     return html.replace("/*__DADOS__*/null", payload, 1)
 
 
